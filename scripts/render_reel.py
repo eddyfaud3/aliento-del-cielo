@@ -80,10 +80,11 @@ def main():
     duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1","output/narration.mp3"],text=True).strip())
     segments=[]
     for i,(heading,char,caption) in enumerate(SCENES):
+        if i == 0: heading = a.title
         image=OUT/f"scene_{i+1}.png"; make_scene(heading,char,caption,image)
         segment=OUT/f"segment_{i+1}.mp4"; segdur=duration/len(SCENES); frames=max(1,round(segdur*25))
         vf=f"scale=720:1280,zoompan=z='min(zoom+0.0007,1.07)':d={frames}:s=720x1280:fps=25,format=yuv420p"
-        run(["ffmpeg","-y","-loglevel","error","-loop","1","-i",str(image),"-t",str(segdur),"-vf",vf,"-an","-c:v","libx264","-preset","veryfast","-r","25",str(segment)])
+        run(["ffmpeg","-y","-loglevel","error","-loop","1","-framerate","1","-i",str(image),"-t",str(segdur),"-vf",vf,"-an","-c:v","libx264","-preset","veryfast","-r","25",str(segment)])
         segments.append(segment)
     concat=OUT/"concat.txt"; concat.write_text("".join(f"file '{p.resolve()}'\n" for p in segments),encoding="utf-8")
     silent=OUT/"silent.mp4"
