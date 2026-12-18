@@ -1,0 +1,83 @@
+name: Crear Reel cristiano gratis
+
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: "Título del Reel"
+        required: true
+        type: string
+      reference:
+        description: "Referencia bíblica"
+        required: true
+        default: "Salmo 34:18"
+        type: string
+      narration:
+        description: "Narración completa en español"
+        required: true
+        type: string
+      voice_engine:
+        description: "Voz gratuita o voz Alberto de ElevenLabs (puede consumir cuota)"
+        required: true
+        type: choice
+        options:
+          - free_espeak
+          - elevenlabs_alberto
+        default: free_espeak
+
+permissions:
+  contents: read
+
+jobs:
+  render-reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Descargar el proyecto
+        uses: actions/checkout@v4
+      - name: Instalar herramientas gratuitas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+          python -m pip install --upgrade pip
+          pip install Pillow
+      - name: Preparar narración
+        env:
+          NARRATION: ${{ inputs.narration }}
+          VOICE_ENGINE: ${{ inputs.voice_engine }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
+        run: |
+          mkdir -p output
+          printf '%s' "$NARRATION" > output/narration.txt
+          if [ "$VOICE_ENGINE" = "elevenlabs_alberto" ]; then
+            test -n "$ELEVENLABS_API_KEY" || { echo "::error::Falta ELEVENLABS_API_KEY"; exit 1; }
+            test -n "$ELEVENLABS_VOICE_ID" || { echo "::error::Falta ELEVENLABS_VOICE_ID"; exit 1; }
+            python - <<'PY'
+          import json, os, urllib.request, urllib.error
+          voice=os.environ["ELEVENLABS_VOICE_ID"].strip()
+          payload={"text":open("output/narration.txt",encoding="utf-8").read(),"model_id":"eleven_multilingual_v2","language_code":"es","voice_settings":{"stability":0.58,"similarity_boost":0.82,"style":0.25,"use_speaker_boost":True}}
+          req=urllib.request.Request(f"https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128",data=json.dumps(payload).encode(),headers={"xi-api-key":os.environ["ELEVENLABS_API_KEY"],"Content-Type":"application/json","Accept":"audio/mpeg"},method="POST")
+          try:
+              with urllib.request.urlopen(req,timeout=180) as r: audio=r.read()
+          except urllib.error.HTTPError as e:
+              raise SystemExit(f"ElevenLabs HTTP {e.code}: {e.read().decode(errors='replace')[:700]}")
+          if not audio.startswith(b"ID3") and not audio.startswith(b"\\xff\\xfb") and not audio.startswith(b"\\xff\\xf3") and not audio.startswith(b"\\xff\\xf2"): raise SystemExit("Respuesta MP3 inválida")
+          open("output/narration.mp3","wb").write(audio)
+          PY
+          else
+            espeak-ng -v es -s 145 -p 38 -a 170 -f output/narration.txt -w output/narration.wav
+            ffmpeg -y -loglevel error -i output/narration.wav -codec:a libmp3lame -b:a 128k output/narration.mp3
+          fi
+      - name: Crear escenas y renderizar MP4 vertical
+        env:
+          TITLE: ${{ inputs.title }}
+          REFERENCE: ${{ inputs.reference }}
+        run: python scripts/render_reel.py --title "$TITLE" --reference "$REFERENCE"
+      - name: Guardar video MP4 para descargar
+        uses: actions/upload-artifact@v4
+        with:
+          name: aliento-del-cielo-reel
+          path: output/aliento-del-cielo-reel.mp4
+          if-no-files-found: error
+          retention-days: 14
