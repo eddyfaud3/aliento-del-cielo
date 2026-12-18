@@ -81,18 +81,20 @@ def main():
     segments=[]
     for i,(heading,char,caption) in enumerate(SCENES):
         if i == 0: heading = a.title
+        if i == 0: heading = a.title
+        if i == len(SCENES)-1: caption = caption + ' · ' + a.reference
         image=OUT/f"scene_{i+1}.png"; make_scene(heading,char,caption,image)
         segment=OUT/f"segment_{i+1}.mp4"; segdur=duration/len(SCENES); frames=max(1,round(segdur*25))
         vf=f"scale=720:1280,zoompan=z='min(zoom+0.0007,1.07)':d={frames}:s=720x1280:fps=25,format=yuv420p"
-        run(["ffmpeg","-y","-loglevel","error","-loop","1","-framerate","1","-i",str(image),"-t",str(segdur),"-vf",vf,"-an","-c:v","libx264","-preset","veryfast","-r","25",str(segment)])
+        run(["ffmpeg","-y","-loglevel","error","-loop","1","-framerate","1","-i",str(image),"-t",str(segdur),"-an","-c:v","libx264","-preset","veryfast","-r","25",str(segment)])
         segments.append(segment)
     concat=OUT/"concat.txt"; concat.write_text("".join(f"file '{p.resolve()}'\n" for p in segments),encoding="utf-8")
     silent=OUT/"silent.mp4"
     run(["ffmpeg","-y","-loglevel","error","-f","concat","-safe","0","-i",str(concat),"-c","copy",str(silent)])
     final=OUT/"aliento-del-cielo-reel.mp4"
-    ref=a.reference.replace("'","")
-    vf=f"drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='{ref}':fontcolor=white:fontsize=24:box=1:boxcolor=black@0.55:boxborderw=12:x=(w-text_w)/2:y=h-55"
-    run(["ffmpeg","-y","-loglevel","error","-i",str(silent),"-i","output/narration.mp3","-vf",vf,"-map","0:v:0","-map","1:a:0","-c:v","libx264","-preset","veryfast","-crf","23","-c:a","aac","-b:a","128k","-shortest","-movflags","+faststart",str(final)])
+
+
+    run(["ffmpeg","-y","-loglevel","error","-i",str(silent),"-i","output/narration.mp3","-map","0:v:0","-map","1:a:0","-c:v","libx264","-preset","veryfast","-crf","23","-c:a","aac","-b:a","128k","-shortest","-movflags","+faststart",str(final)])
     print(f"VIDEO_READY={final} duration={duration:.1f}s")
 
 if __name__=="__main__": main()
